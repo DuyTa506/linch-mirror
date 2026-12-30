@@ -6,7 +6,7 @@ import platform
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from ._blocking import run_blocking
 from ._version import get_version
@@ -38,6 +38,9 @@ from .types import (
     SystemBlock,
     ToolChoice,
 )
+
+if TYPE_CHECKING:
+    from .loop.driver import LoopDriver
 
 # Sentinel for "loop_guard not explicitly provided" — distinguishes the
 # default (LoopGuard on) from an explicit None/False (guard disabled).
@@ -1886,6 +1889,10 @@ class Agent:
                 for owned in tree:
                     owned._lifecycle_state = _QUIESCING
                 await self.release_session(session)
+
+    async def _open_loop_driver(self, session: Session, *, max_turns: int) -> LoopDriver | None:
+        """The kernel that decides a new run's control flow; ``None`` keeps the loop's own."""
+        return None
 
     def _require_open(self) -> None:
         if self._lifecycle_state != _OPEN:

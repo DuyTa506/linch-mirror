@@ -4,6 +4,7 @@ execution, guards, gates, budgets, and durable checkpoints."""
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
@@ -60,6 +61,7 @@ from .contracts import (
     _principal_from_contract,
     _principal_from_value,
 )
+from .driver import LoopDriver
 from .finalize import (
     FinalizeCtx,
     RunFinalization,
@@ -427,6 +429,7 @@ async def _run_loop_impl(  # pyright: ignore[reportGeneralTypeIssues]
     )
     _runtime.signal = signal
     _final_result: _AgentResult | None = None
+    driver: LoopDriver | None = None
 
     # Native lifecycle bookkeeping is needed by the startup failure path too.
     _spans = _TurnLifecycle(session, run_id, _dispatch_lifecycle)
@@ -588,8 +591,12 @@ async def _run_loop_impl(  # pyright: ignore[reportGeneralTypeIssues]
         _recovered_compaction = _resume_state.recovered_compaction
         start_turn = _resume_state.start_turn
 
-        for turn_index in range(start_turn, max_turns):
+        if resume_checkpoint is None:
+            driver = await agent._open_loop_driver(session, max_turns=max_turns)
+        for turn_index in range(start_turn, max_turns if driver is None else sys.maxsize):
             throw_if_aborted(signal)
+            if driver is not None and not await driver.next_turn():
+                break
             _replaying_frozen_attempt = (
                 _exact_model_input
                 and resume_checkpoint is not None
@@ -1058,6 +1065,7 @@ async def _run_loop_impl(  # pyright: ignore[reportGeneralTypeIssues]
                 dispatch_lifecycle=_dispatch_lifecycle,
                 emit_error_terminal=_emit_error_terminal,
                 force_final_pending=_force_final_pending,
+                driver=driver,
                 observe_results=(
                     _runtime.reliability.observe_results
                     if _runtime.reliability is not None
@@ -1131,6 +1139,8 @@ async def _run_loop_impl(  # pyright: ignore[reportGeneralTypeIssues]
         except _TerminalCleanupError as cleanup:
             raise cleanup.error from None
     finally:
+        if driver is not None:
+            await driver.close()
         await _runtime.unbind_run()
         try:
             if _runtime.lease_lost is None:

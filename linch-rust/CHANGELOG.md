@@ -6,6 +6,12 @@ package `linch` has its own [changelog](../CHANGELOG.md).
 
 ## Unreleased
 
+### Added
+
+- **`linch_rust.compat.Agent`** (extra `compat`): an application written for `linch` runs on the Rust kernel by changing the import of `Agent`. Providers, tools, hooks, sessions and events stay `linch`'s; the kernel decides turns, tool batches and the loop guard. `run_store` is refused. Needs a `linch` newer than 3.2.0.
+- **`host` provider** (`open_agent(provider=...)`, `HostProviderError`; capability `host_provider`): the client makes the model calls (`provider.call`, `provider.event`). Local connections only, and not for background runs.
+- **`loop_guard.force_final_answer`**: a tripped guard gives the model one turn without tools to answer, instead of ending the run.
+
 ### Changed
 
 - The README and the version examples in the docs name 0.3.0, and the `build-agent-with-linch-rust` skill gains pitfalls for client and server of one release, Bash allow rules and file writes, and `LINCH_REAPER`.

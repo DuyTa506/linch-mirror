@@ -26,6 +26,7 @@ puts a skill in your project that points Claude Code or Codex at them
 pip install linch-rust              # the client and the linch-server binary
 pip install 'linch-rust[otel]'      # with OpenTelemetry spans and metrics
 pip install 'linch-rust[websocket]' # to reach a remote server over WebSocket
+pip install 'linch-rust[compat]'    # to run an application written for `linch`
 ```
 
 Python 3.11 or newer. The only other runtime dependency is `orjson`. From a
@@ -53,6 +54,7 @@ Server ─────── one linch-server child process, or a connection to 
 | Page | What it covers |
 |---|---|
 | [Quickstart](./quickstart.md) | Install, an offline run, a live provider, a host tool, an approval, Postgres |
+| [Switch from Python Linch](./compat.md) | Run an application written for `linch` on the Rust kernel by changing one import, and what differs |
 | [Agent config](./agent.md) | Every `AgentConfig` field with its default, `spec`, the run contract, system sections and the context budget, loop guard, reliability policy, intercept callbacks, sessions |
 | [Providers](./providers.md) | Each provider id, keys from the server's environment, self-hosted server profiles, the scripted provider, what a provider supports and which models it serves, temperature, retries and fallback, the concurrency limit |
 | [Sandbox](./sandbox.md) | Where `Bash` runs: `local`, `sandbox` (Landlock, seccomp, rlimits), `docker` or `remote` (the client runs the commands); what each confines |

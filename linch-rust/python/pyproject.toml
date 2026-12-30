@@ -16,6 +16,9 @@ otel = ["opentelemetry-api>=1.20"]
 # and RFC 6455 framing, masking, pings, close and TLS are not worth writing
 # here. A Unix socket needs nothing extra.
 websocket = ["websockets>=14"]
+# `linch_rust.compat`: the `Agent` of Python Linch over the Rust kernel. It
+# hooks into `linch`'s loop, so the range ends at the next untested minor.
+compat = ["linch>=3.2,<3.4"]
 
 [project.urls]
 Homepage = "https://github.com/Intramind-Labs/linch"
@@ -61,6 +64,8 @@ dev = [
     "psycopg[binary]>=3.2",
     # Test-only: the in-memory span and metric exporters the otel tests read.
     "opentelemetry-sdk>=1.20",
+    # The `compat` extra, from this repository: see `tool.uv.sources`.
+    "linch",
     # The `websocket` extra, for the remote connection tests.
     "websockets>=14",
 ]
@@ -70,6 +75,9 @@ dev = [
 # and cargo never refreshes. Tests import from src/; `uv build` still builds.
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+linch = { path = "../..", editable = true }
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

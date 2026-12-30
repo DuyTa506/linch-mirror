@@ -26,6 +26,7 @@ dự án của bạn một skill trỏ Claude Code hoặc Codex tới các tài 
 pip install linch-rust              # the client and the linch-server binary
 pip install 'linch-rust[otel]'      # with OpenTelemetry spans and metrics
 pip install 'linch-rust[websocket]' # to reach a remote server over WebSocket
+pip install 'linch-rust[compat]'    # to run an application written for `linch`
 ```
 
 Cần Python 3.11 trở lên. Dependency runtime duy nhất còn lại là `orjson`. Nếu cài
@@ -53,6 +54,7 @@ Server ─────── one linch-server child process, or a connection to 
 | Trang | Nội dung |
 |---|---|
 | [Bắt đầu nhanh](./quickstart.md) | Cài đặt, một run ngoại tuyến, provider trực tuyến, một host tool, một lần phê duyệt, Postgres |
+| [Chuyển từ Python Linch sang](./compat.md) | Chạy ứng dụng viết cho `linch` trên kernel Rust bằng cách đổi một dòng import, và những khác biệt |
 | [Config của agent](./agent.md) | Mọi trường của `AgentConfig` cùng giá trị mặc định, `spec`, hợp đồng của run, system section và context budget, loop guard, reliability policy, intercept callback, session |
 | [Provider](./providers.md) | Từng provider id, key lấy từ môi trường của server, profile cho server tự triển khai, provider scripted, provider hỗ trợ gì và phục vụ model nào, temperature, retry và fallback, giới hạn đồng thời |
 | [Sandbox](./sandbox.md) | Nơi `Bash` chạy: `local`, `sandbox` (Landlock, seccomp, rlimit), `docker` hoặc `remote` (client chạy lệnh); mỗi loại giới hạn những gì |

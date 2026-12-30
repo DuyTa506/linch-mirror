@@ -7,6 +7,12 @@ reflected by `linch.RUN_SCHEMA_VERSION`.
 
 ## Unreleased
 
+### Added
+
+- An internal seam in the run loop (`linch.loop.driver`) through which `linch_rust.compat` has the
+  Rust kernel decide a run's turns, tool batches and loop guard. Without a driver the loop is
+  unchanged.
+
 ### Changed
 
 - The PyPI page of `linch` lists the issue tracker, changelog and documentation links.

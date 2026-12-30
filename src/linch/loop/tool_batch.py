@@ -42,6 +42,7 @@ from .checkpoint import (
     _replayed_feedback_present,
     _tool_result_block_from_end,
 )
+from .driver import LoopDriver
 
 
 @dataclass(slots=True)
@@ -68,6 +69,7 @@ class ToolBatchContext:
     observe_results: Callable[[list[ToolUseBlock], dict[str, ToolResultBlock]], None] | None = None
     force_final_pending: bool = False
     terminal: bool = False
+    driver: LoopDriver | None = None
 
 
 async def run_tool_batch(ctx: ToolBatchContext) -> AsyncGenerator[Event, None]:
@@ -125,9 +127,9 @@ async def run_tool_batch(ctx: ToolBatchContext) -> AsyncGenerator[Event, None]:
             completed_tool_results=completed_tool_results,
         )
 
-    async with aclosing(
-        execute_tool_calls(
-            missing_tool_blocks,
+    def execute(blocks: list[ToolUseBlock]) -> AsyncGenerator[Event, None]:
+        return execute_tool_calls(
+            blocks,
             ctx.agent,
             session,
             ctx.signal,
@@ -135,6 +137,11 @@ async def run_tool_batch(ctx: ToolBatchContext) -> AsyncGenerator[Event, None]:
             turn_index=ctx.turn_index,
             on_permissions_resolved=checkpoint_tool_executing,
         )
+
+    async with aclosing(
+        execute(missing_tool_blocks)
+        if ctx.driver is None
+        else ctx.driver.run_tools(missing_tool_blocks, lambda block: execute([block]))
     ) as tool_events:
         async for event in tool_events:
             # Progress is intentionally transient.  A tool start is a barrier:
@@ -235,7 +242,9 @@ async def run_tool_batch(ctx: ToolBatchContext) -> AsyncGenerator[Event, None]:
         yield hint_event
 
     guard_decision = None
-    if _loop_guard_is_active(ctx.guard) and ctx.guard_state is not None:
+    if ctx.driver is not None:
+        guard_decision = await ctx.driver.batch_done()
+    elif _loop_guard_is_active(ctx.guard) and ctx.guard_state is not None:
         guard_decision = evaluate_loop_guard(ctx.guard, ctx.guard_state, tool_blocks, result_blocks)
 
     if guard_decision is not None and guard_decision.action != "continue":
