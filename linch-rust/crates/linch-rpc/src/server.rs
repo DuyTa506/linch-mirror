@@ -28,13 +28,14 @@ use tokio_util::task::TaskTracker;
 use crate::access::{Tenant, new_server_id};
 use crate::error::{ErrorObject, code, invalid_params, invalid_request};
 use crate::message::{Id, Request, Response};
-use crate::protocol::{InfoParams, RunAccepted, ServerInfo, method};
+use crate::protocol::{InfoParams, ProviderEventParams, RunAccepted, ServerInfo, method};
 
 mod agents;
 mod callback;
 mod connection;
 mod exec;
 mod host;
+mod host_provider;
 mod login;
 mod monitor;
 mod outgoing;
@@ -223,9 +224,16 @@ impl Server {
                 return;
             }
         };
-        // This protocol defines no client notifications; JSON-RPC forbids
-        // answering one, so it is dropped.
-        let Some(id) = request.id else { return };
+        // JSON-RPC forbids answering a notification, so an unknown or
+        // unreadable one is dropped.
+        let Some(id) = request.id else {
+            if request.method == method::PROVIDER_EVENT
+                && let Ok(ProviderEventParams { call_id, events }) = parse(request.params)
+            {
+                self.0.peer.stream(&call_id, events);
+            }
+            return;
+        };
         let permits = Arc::clone(&self.0.permits);
         let permit = tokio::select! {
             biased;

@@ -2,6 +2,13 @@
 //! `failed` with a [`LoopGuardEvent`] instead of spinning until `max_turns`,
 //! which is unset by default.
 //!
+//! With `force_final_answer` (Python's, off by default) the three checks of
+//! tool calls do not end the run at once: the run tells the model it is
+//! stuck and offers it no tool from then on, so its next text is the
+//! answer, taken without the reliability gates, a schema retry or the
+//! verifiers, which would send it back into the loop. A model that calls a
+//! tool even so ends the run as the check alone would have.
+//!
 //! Four checks, each over the run's own durable events:
 //!
 //! - **Repeated tool call**: the same call with the same result
@@ -99,6 +106,11 @@ fn default_max_idle_turns() -> u32 {
     25
 }
 
+/// What a run that `force_final_answer` lets answer tells the model, in a
+/// system reminder.
+pub(crate) const FINAL_ANSWER: &str = "You appear to be stuck in a loop or repeatedly encountering \
+     failures. Please provide your final answer now without making further tool calls.";
+
 fn is_default_max_identical_inputs(limit: &u32) -> bool {
     *limit == default_max_identical_inputs()
 }
@@ -136,6 +148,11 @@ pub struct LoopGuard {
     /// 1); the next one ends the run.
     #[serde(default = "default_max_idle_turns")]
     pub max_idle_turns: u32,
+    /// Whether a run whose tool calls reached a limit gets to answer, with
+    /// no tool offered from then on, instead of ending failed at once
+    /// (default false).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub force_final_answer: bool,
 }
 
 impl Default for LoopGuard {
@@ -145,6 +162,7 @@ impl Default for LoopGuard {
             max_identical_inputs: default_max_identical_inputs(),
             max_consecutive_failures: default_max_consecutive_failures(),
             max_idle_turns: default_max_idle_turns(),
+            force_final_answer: false,
         }
     }
 }
@@ -264,6 +282,10 @@ pub(crate) struct Watch {
     failed: Option<u32>,
     /// The turn of the run's last primary provider call.
     last_call: Option<u64>,
+    /// Whether the run was told to answer without tools.
+    forced: bool,
+    /// Whether the model called a tool even so.
+    defied: bool,
 }
 
 /// SHA-256 of `parts`, each length-prefixed.
@@ -294,6 +316,8 @@ impl Watch {
             failures: 0,
             failed: None,
             last_call: None,
+            forced: false,
+            defied: false,
         }
     }
 
@@ -348,6 +372,7 @@ impl Watch {
                         _ => None,
                     })
                     .collect();
+                self.defied |= self.forced && !results.is_empty();
                 let pending = std::mem::take(&mut self.pending);
                 let settled = std::mem::take(&mut self.settled);
                 if self.counting() {
@@ -371,6 +396,9 @@ impl Watch {
             }
             Event::ModelCallDelivery(delivery) if delivery.kind == ModelCallKind::Primary => {
                 self.last_call = delivery.turn_index.or(self.last_call);
+            }
+            Event::LoopGuard(trip) if trip.action == LoopGuardAction::ForceFinal => {
+                self.forced = true;
             }
             _ => {}
         }
@@ -451,8 +479,29 @@ impl Watch {
         }
     }
 
-    /// The event that ends the run, when its tool calls reached a limit.
+    /// Whether the run was told to answer: it offers no tool any more, and
+    /// its answer is not sent back.
+    pub(crate) fn forced(&self) -> bool {
+        self.forced
+    }
+
+    /// The event for tool calls that reached a limit: the one that ends the
+    /// run, or, under `force_final_answer`, first the one that has it answer.
     pub(crate) fn tool_trip(&self) -> Option<LoopGuardEvent> {
+        if self.forced && !self.defied {
+            return None;
+        }
+        let mut trip = self.reached()?;
+        if self.defied {
+            trip.detail += " The model was told to answer and called a tool again.";
+        } else if self.guard.force_final_answer {
+            trip.action = LoopGuardAction::ForceFinal;
+        }
+        Some(trip)
+    }
+
+    /// The limit the run's tool calls reached.
+    fn reached(&self) -> Option<LoopGuardEvent> {
         let guard = &self.guard;
         match &self.repeated {
             Some(Repeat::Result { tool, count }) => {

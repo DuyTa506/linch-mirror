@@ -19,6 +19,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const CAPABILITIES: &[&str] = &[
     "cache_isolation",
     "exec_idempotency_key",
+    "host_provider",
     "provider_info",
     "run_events_paging",
     "run_steer",

@@ -361,7 +361,7 @@
 //! database and schema (a stdio server never runs them). Each names an
 //! open `agent` with Postgres stores, no host tools or callbacks and no
 //! `remote` execution backend for its `Bash` (else `-32040`, `data.reason`
-//! `memory_store`, `host_tools`, `callbacks` or `remote_execution`). Its namespace scopes the schedules and jobs, and its
+//! `memory_store`, `host_tools`, `callbacks`, `host_provider` or `remote_execution`). Its namespace scopes the schedules and jobs, and its
 //! config as opened, without its store DSN, is stored with each one: the
 //! worker opens it again for every attempt and checks it against the
 //! tenant's allowlists again. Its secrets stay in that stored config,
@@ -430,6 +430,13 @@
 //! as details; when `data.code` is a string it is the error's `code`, the
 //! class `spec.tool_retry` matches. Every way a call can fail without a result has a code in
 //! [`tool_code`](protocol::tool_code).
+//!
+//! **`provider.call`** `{agent, call_id, request}` makes the model calls of
+//! an agent whose config says `"provider": {"id": "host"}` in the client
+//! that opened it ([`ProviderCallParams`](protocol::ProviderCallParams);
+//! capability `host_provider`, refused to a remote tenant). The client may
+//! stream with `provider.event` `{call_id, events}` notifications before its
+//! answer `{events?, error?}`.
 //!
 //! **`exec.start`**, **`exec.read`** and **`exec.kill`** run the commands of
 //! an agent whose config says `"execution": {"backend": "remote"}` in the
@@ -598,7 +605,7 @@
 //! | -32036 | model not found | `provider.model`: the list lacks the model; `data: {model, truncated?}` |
 //! | -32037 | provider request failed | the provider could not be reached or answered with an error; `data: {kind, status?}`, `kind` `unreachable`, `status`, `invalid_request` or `other`; the message is one fixed text per kind: no key, URL or vendor words |
 //! | -32038 | invalid steer | `RunError::InvalidSteer`: the text of a `run.steer` is blank or over 16 KiB, its `id` is not usable, or the run is idle (queued, or running with no server driving it); nothing was written; `data: {reason}` |
-//! | -32040 | not background | `schedule.create` or `job.enqueue` on an agent that cannot run in the background; `data: {reason}`: `memory_store`, `host_tools`, `callbacks` or `remote_execution` |
+//! | -32040 | not background | `schedule.create` or `job.enqueue` on an agent that cannot run in the background; `data: {reason}`: `memory_store`, `host_tools`, `callbacks`, `host_provider` or `remote_execution` |
 //! | -32041 | schedule not found | no schedule with that id in the agent's namespace |
 //! | -32042 | schedule exists | the agent's namespace already has a schedule with that id |
 //! | -32043 | job not found | no job with that id in the agent's namespace, or its history was pruned |

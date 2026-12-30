@@ -158,6 +158,6 @@ fn provider_base_url(provider: &ProviderConfig) -> Option<&str> {
         ProviderConfig::Vllm { base_url, .. }
         | ProviderConfig::SgLang { base_url, .. }
         | ProviderConfig::LlamaCpp { base_url, .. } => Some(base_url),
-        ProviderConfig::Scripted { .. } => None,
+        ProviderConfig::Host { .. } | ProviderConfig::Scripted { .. } => None,
     }
 }

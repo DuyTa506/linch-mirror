@@ -70,7 +70,10 @@ impl Runner {
         text: &str,
         error: String,
     ) -> Result<Checked, RunError> {
-        let allowed = self.agent.spec.structured_output_retries;
+        let allowed = match self.watch.forced() {
+            true => self.schema_retries,
+            false => self.agent.spec.structured_output_retries,
+        };
         let tool = self.final_tool.as_ref().map(|tool| tool.name.clone());
         let feedback = feedback(&error, tool.as_deref());
         let why = match allowed {
@@ -94,7 +97,8 @@ impl Runner {
         feedback: String,
         why: String,
     ) -> Result<Checked, RunError> {
-        if self.schema_retries < self.agent.spec.structured_output_retries {
+        let left = self.schema_retries < self.agent.spec.structured_output_retries;
+        if left && !self.watch.forced() {
             self.schema_retries += 1;
             self.stage_verification(VERIFIER, VerificationAction::Retry, &error);
             return Ok(Checked::Retry(self.send_back(&feedback).await?));
@@ -180,7 +184,8 @@ impl Runner {
         text: &str,
         value: Option<JsonObject>,
     ) -> Result<Checked, RunError> {
-        let Some(verifiers) = self.agent.verifiers.clone() else {
+        let verifiers = self.agent.verifiers.clone();
+        let Some(verifiers) = verifiers.filter(|_| !self.watch.forced()) else {
             return Ok(Checked::Valid(value));
         };
         let Some(failure) = verifiers.check(text) else {

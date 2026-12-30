@@ -215,7 +215,7 @@ absent, except `bash`.
 | `redaction` | none | Regex rules that scrub responses, tool results and optionally the prompt before anything logs, streams or sees them, `{"rules": [{"pattern", "replacement"?}], "response"?, "tool_results"?, "prompt"?}` ([Security](./security.md#redaction)) |
 | `verification` | none | Checks the final answer must pass and the retry budget they share with `stop` callbacks, `{"max_retries"?, "verifiers"?}` ([Security](./security.md#verifiers)) |
 | `truncation_recovery` | none: a cut answer is final | Continue a text answer the output limit cut off, `{"max_attempts"?, "feedback"?}` ([Memory](./memory.md#cut-off-answers)) |
-| `loop_guard` | on: 3 identical calls with the same result, 10 identical inputs, 3 failed batches, 25 turns without a call | End a stuck run, `{"max_identical_tool_calls"?, "max_identical_inputs"?, "max_consecutive_failures"?, "max_idle_turns"?}`, Python's `LoopGuard` ([below](#loop_guard)) |
+| `loop_guard` | on: 3 identical calls with the same result, 10 identical inputs, 3 failed batches, 25 turns without a call | End a stuck run, `{"max_identical_tool_calls"?, "max_identical_inputs"?, "max_consecutive_failures"?, "max_idle_turns"?, "force_final_answer"?}`, Python's `LoopGuard` ([below](#loop_guard)) |
 | `policy` | none: nothing is checked | Tools that may only run after others succeeded, and what a final answer must satisfy, `{"prerequisites"?, "gates"?, "max_corrections"?}` ([below](#policy)) |
 | `tool_retry` | none: a failed call is not run again | Run a tool again after an error result whose `code` is listed, for tools that declare themselves idempotent, `{"max_attempts"?, "base_delay_ms"?, "max_delay_ms"?, "retry_on"?, "tools"?}` ([Tools](./tools.md#tool_retry)) |
 | `tool_cache` | none: every call runs | Serve an identical call of a named read tool from a cache, `{"tools", "ttl_ms"?, "max_entries"?, "max_value_bytes"?, "invalidate_on_write"?, "scope"?}` ([Tools](./tools.md#tool_cache)) |
@@ -346,6 +346,7 @@ fields to change.
 | `max_identical_inputs` | `10` | One tool was called with the same input this many times among the latest 50 calls, whatever the results and whether they failed. Python's rule counts these over the whole run with the limit of `max_identical_tool_calls`; here the count is looser (10, in a window), and a write or exec call that succeeds with a new input (one not among the latest 50 such calls) clears the count of every other call, identical inputs and same results alike (an edit changes what the next test run finds), so a long fix-and-test run is not cut. The same call, or a cycle of write or exec calls, run again and again with no new edit between still counts. It ends a loop whose result changes every time (a timestamp) or that alternates between a few calls. A tool that polls is not counted. `0` turns this check off; absent from the wire at `10` |
 | `max_consecutive_failures` | `3` | This many tool batches in a row had every call fail. A batch with one success starts the count again. `0` turns this check off |
 | `max_idle_turns` | `25` | One more turn in a row would end without a provider call, which only a `before_provider_call` callback answering `force_continue` does. At least `1`: this check is always on |
+| `force_final_answer` | `false` | Instead of ending, a tripped guard gives the model one more turn with no tools and asks for its final answer; the run ends with that answer. A model that calls a tool again anyway ends the run as without it. `max_idle_turns` always ends the run |
 
 A run that trips it streams a `loop_guard` event (`reason`
 `repeated_tool_call`, `repeated_failures` or `idle_turns`), an `error` named
@@ -368,8 +369,7 @@ ends), and reading a command that has finished again is a repeat at once
 (`BashOutput` marks it done in the result's metadata). A [host
 tool](./tools.md#host-tools) declares `polls=True`, and an [MCP
 server](#mcp_servers) lists its polling tools in `polls`; their results
-say a poll is done with the metadata `{"poll_done": true}`. Python's
-`force_final_answer` is not available. A remote tenant may not raise
+say a poll is done with the metadata `{"poll_done": true}`. A remote tenant may not raise
 `max_idle_turns` above 25.
 
 The default is not written into the spec, so leaving `loop_guard` out keeps

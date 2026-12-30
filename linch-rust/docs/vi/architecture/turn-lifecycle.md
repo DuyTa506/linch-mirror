@@ -270,8 +270,10 @@ thoát hoặc bị kill) là một lần lặp của kết quả đó theo ngư�
 xong trả lời giống nhau cho mọi lần đọc. Các lần lỗi của nó vẫn được tính vào chuỗi
 lỗi. `ToolCallEnd` đến guard ngay khi chạy qua journal sink và được đọc lại từ log khi
 resume như phần còn lại.
-`force_final_answer` của Python (thêm một lượt không có tool) không được port: kích
-hoạt là dừng.
+Với `force_final_answer`, một lần kích hoạt vì lời gọi tool cho run thêm một lượt thay
+vì dừng: request không mang tool nào và một reminder yêu cầu câu trả lời cuối; sau nó
+không có thử lại schema, verifier, stop hook hay continuation. Một response vẫn gọi tool
+thì kết thúc run.
 
 Không có gì được checkpoint cho guard. `Watch::of` (`loop_guard.rs:301`) gộp các
 event bền vững của run: một event `assistant` nêu tên các lời gọi của response đó, một

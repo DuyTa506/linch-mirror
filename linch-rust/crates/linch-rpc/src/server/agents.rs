@@ -4,10 +4,11 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use linch::{Agent, Envelope, JsonObject, JsonValue, RemoteExec};
+use linch::{Agent, Envelope, Host, JsonObject, JsonValue, RemoteExec};
 use serde_json::json;
 
 use super::exec::HostExec;
+use super::host_provider::HostProvider;
 use super::schedule::Background;
 use super::{MAX_LINE_BYTES, Opened, Server, Tables, callback, host, lock, to_value};
 use crate::error::{ErrorObject, code, invalid_params};
@@ -77,9 +78,14 @@ impl Server {
         let remote = params.config.runs_bash_remotely();
         let remote =
             remote.then(|| Arc::new(HostExec::new(&handle, &self.0.peer)) as Arc<dyn RemoteExec>);
+        let provider = HostProvider::of(&params.config.provider, &handle, &self.0.peer);
+        let host = Host {
+            exec: remote,
+            provider,
+        };
         let opened = params
             .config
-            .open_with_remote(tools, hooks, &self.0.pools, remote)
+            .open_with_host(tools, hooks, &self.0.pools, host)
             .await
             .map_err(|error| {
                 let error = ErrorObject::from(&error);

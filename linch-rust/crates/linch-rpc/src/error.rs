@@ -145,8 +145,8 @@ pub mod code {
     pub const INVALID_STEER: i64 = -32038;
     /// The agent cannot run in the background, so `schedule.create` and
     /// `job.enqueue` refuse it: `data.reason` is `memory_store` (its runs
-    /// would live in this connection only), `host_tools`, `callbacks` or
-    /// `remote_execution` (they answer on this connection, which a
+    /// would live in this connection only), `host_tools`, `callbacks`,
+    /// `host_provider` or `remote_execution` (they answer on this connection, which a
     /// background run has not).
     pub const NOT_BACKGROUND: i64 = -32040;
     /// The agent's namespace has no schedule with that id.
@@ -373,7 +373,9 @@ impl From<&OpenError> for ErrorObject {
             OpenError::MissingKey { env, .. } => {
                 Self::new(code::PROVIDER_UNAVAILABLE, message).with_data(json!({ "env": env }))
             }
-            OpenError::Provider(_) => Self::new(code::PROVIDER_UNAVAILABLE, message),
+            OpenError::Provider(_) | OpenError::HostProvider => {
+                Self::new(code::PROVIDER_UNAVAILABLE, message)
+            }
             OpenError::Workspace(_)
             | OpenError::Execution(_)
             | OpenError::Tools(_)

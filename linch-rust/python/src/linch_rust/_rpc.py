@@ -4,8 +4,9 @@ The transport is the child's stdin and stdout or a Unix socket, one message
 per line (`StreamTransport`), or a WebSocket, one per text frame. One reader
 task reads every server message: responses resolve pending calls,
 `run.event` (consecutive envelopes of one run, as one list) and `run.end`
-go to the run's queue, and `tool.call`, `hook.call` and the `exec.*` requests of a remote execution
-host run as tasks that `$/cancelRequest` cancels.
+go to the run's queue, and `tool.call`, `hook.call`, the `provider.call` of a
+host provider and the `exec.*` requests of a remote execution host run as
+tasks that `$/cancelRequest` cancels.
 
 At most `NOTIFICATION_CAPACITY` `run.event` notifications wait unread
 across the connection's runs, as in the Rust client. Past that the reader
@@ -37,6 +38,7 @@ import orjson
 from .callbacks import Callback
 from .errors import ConnectionClosed, LinchError, error_from, run_end_error
 from .exec_host import ExecStart, ExecutionHost
+from .provider import HostProvider, HostProviderError
 from .tools import HostTool, ToolContext, ToolError, ToolOutput
 
 JsonObject = dict[str, Any]
@@ -108,6 +110,7 @@ class _Handlers:
     tools: Mapping[str, HostTool]
     callbacks: Mapping[tuple[str, str], Callback]
     execution: ExecutionHost | None = None
+    provider: HostProvider | None = None
 
 
 _EXEC_METHODS = ("exec.start", "exec.read", "exec.kill")
@@ -214,9 +217,11 @@ class Connection:
         tools: Mapping[str, HostTool],
         callbacks: Mapping[tuple[str, str], Callback],
         execution: ExecutionHost | None = None,
+        provider: HostProvider | None = None,
     ) -> None:
-        """Route the server's `tool.call`, `hook.call` and `exec.*` for `agent` to these."""
-        self._agents[agent] = _Handlers(tools, callbacks, execution)
+        """Route the server's requests for `agent` (`tool.call`, `hook.call`,
+        `exec.*` and `provider.call`) to these."""
+        self._agents[agent] = _Handlers(tools, callbacks, execution, provider)
 
     def watch_workflow(self, run_id: str, sink: Callable[[JsonObject], None]) -> None:
         """Pass each `workflow.event` of workflow `run_id` to `sink`, in order."""
@@ -365,12 +370,33 @@ class Connection:
             if found is None:
                 raise _Refused(_METHOD_NOT_FOUND, f"no callback {key!r}")
             return await found.fn(params.get("request", {}))
+        if method == "provider.call":
+            provider = handlers.provider if handlers else None
+            if provider is None:
+                raise _Refused(_METHOD_NOT_FOUND, "this agent has no host provider")
+            return await self._stream(provider, params)
         if method in _EXEC_METHODS:
             host = handlers.execution if handlers else None
             if host is None:
                 raise _Refused(_METHOD_NOT_FOUND, "this agent has no execution host")
             return await _exec(host, method, params, self._scoped(str(params.get("agent", ""))))
         raise _Refused(_METHOD_NOT_FOUND, f"unknown method {method!r}")
+
+    async def _stream(self, provider: HostProvider, params: JsonObject) -> JsonObject:
+        events = provider.stream(params.get("request", {}))
+        try:
+            async for event in events:
+                sent = {"call_id": params.get("call_id"), "events": [event]}
+                await self._write(
+                    _encode({"jsonrpc": "2.0", "method": "provider.event", "params": sent})
+                )
+        except HostProviderError as error:
+            return {"error": error.wire()}
+        finally:
+            close = getattr(events, "aclose", None)
+            if close is not None:
+                await close()
+        return {}
 
     def _shutdown(self, reason: str) -> None:
         self._closed = reason

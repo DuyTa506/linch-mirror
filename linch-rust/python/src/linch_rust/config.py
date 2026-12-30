@@ -442,8 +442,8 @@ class LoopGuard(TypedDict, total=False):
     `LoopGuardError`, and a `ResultEvent` of subtype `error`, before its
     next provider call. Python counts identical inputs whatever the
     result; here a repeat must also return the same result, within the
-    latest 20 results, an error result is the failure streak's, and there is
-    no `force_final_answer`. `max_identical_inputs` is Python's rule loosened
+    latest 20 results, and an error result is the failure streak's.
+    `max_identical_inputs` is Python's rule loosened
     (10 among the latest 50 calls, not 3 in the whole run). A tool that polls
     (`BashOutput`; a host tool or MCP tool declared `polls`) is waited on: it
     ends the run only after
@@ -465,12 +465,16 @@ class LoopGuard(TypedDict, total=False):
             call (a `before_provider_call` `force_continue`); the next one
             ends the run. 25 when absent, at least 1: always on. A remote
             tenant may not raise it above 25.
+        force_final_answer: Whether a trip on tool calls gives the model one
+            more turn, with no tools, to answer instead of ending the run
+            failed. False when absent.
     """
 
     max_identical_tool_calls: int
     max_identical_inputs: int
     max_consecutive_failures: int
     max_idle_turns: int
+    force_final_answer: bool
 
 
 class SystemSection(TypedDict, total=False):
@@ -1034,8 +1038,11 @@ class AgentConfig(TypedDict, total=False):
             completion gates (see `Policy`), go here too.
         provider: The model provider chosen by `id` (`deepseek`,
             `openai-chat`, `openai-responses`, `anthropic`, `gemini`,
-            `vllm`, `sglang`, `llamacpp`, or `scripted` with its `turns`),
-            with an optional `base_url`. Every live provider also takes
+            `vllm`, `sglang`, `llamacpp`, `scripted` with its `turns`, or
+            `host`: this process makes the model calls, see `HostProvider`),
+            with an optional `base_url`. A `host` provider takes
+            `context_window` (tokens) and `native_output_schema` (true when
+            absent: it is sent the run's output schema). Every other live provider also takes
             `request`: `{"extra_body": {...}, "default_headers": {...},
             "timeout_ms": 60000}`: extra fields merged into the request
             body (not `model`, `stream`, `temperature` or the conversation),

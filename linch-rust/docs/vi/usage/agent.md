@@ -219,7 +219,7 @@ có, trừ `bash`.
 | `redaction` | không có | Các regex rule che response, kết quả tool và tùy chọn cả prompt trước khi bất cứ thứ gì ghi log, stream hay nhìn thấy chúng, `{"rules": [{"pattern", "replacement"?}], "response"?, "tool_results"?, "prompt"?}` ([Bảo mật](./security.md#redaction)) |
 | `verification` | không có | Các kiểm tra mà câu trả lời cuối cùng phải qua, và ngân sách retry mà chúng dùng chung với các callback `stop`, `{"max_retries"?, "verifiers"?}` ([Bảo mật](./security.md#verifiers)) |
 | `truncation_recovery` | không có: câu trả lời bị cắt là câu cuối | Tiếp tục một câu trả lời văn bản bị giới hạn đầu ra cắt, `{"max_attempts"?, "feedback"?}` ([Memory](./memory.md#cut-off-answers)) |
-| `loop_guard` | bật: 3 lời gọi giống nhau với cùng kết quả, 10 input giống nhau, 3 batch lỗi, 25 lượt không có lời gọi | Kết thúc một run bị kẹt, `{"max_identical_tool_calls"?, "max_identical_inputs"?, "max_consecutive_failures"?, "max_idle_turns"?}`, là `LoopGuard` của Python ([bên dưới](#loop_guard)) |
+| `loop_guard` | bật: 3 lời gọi giống nhau với cùng kết quả, 10 input giống nhau, 3 batch lỗi, 25 lượt không có lời gọi | Kết thúc một run bị kẹt, `{"max_identical_tool_calls"?, "max_identical_inputs"?, "max_consecutive_failures"?, "max_idle_turns"?, "force_final_answer"?}`, là `LoopGuard` của Python ([bên dưới](#loop_guard)) |
 | `policy` | không có: không kiểm tra gì | Các tool chỉ được chạy sau khi những tool khác đã thành công, và điều một câu trả lời cuối cùng phải thỏa, `{"prerequisites"?, "gates"?, "max_corrections"?}` ([bên dưới](#policy)) |
 | `tool_retry` | không có: lời gọi lỗi không được chạy lại | Chạy lại một tool sau kết quả lỗi có `code` nằm trong danh sách, chỉ với tool tự khai là idempotent, `{"max_attempts"?, "base_delay_ms"?, "max_delay_ms"?, "retry_on"?, "tools"?}` ([Tool](./tools.md#tool_retry)) |
 | `tool_cache` | không có: mọi lời gọi đều chạy | Trả một lời gọi giống hệt của tool đọc có tên từ cache, `{"tools", "ttl_ms"?, "max_entries"?, "max_value_bytes"?, "invalidate_on_write"?, "scope"?}` ([Tool](./tools.md#tool_cache)) |
@@ -349,6 +349,7 @@ Loop guard kết thúc một run bị kẹt, trước lời gọi provider kế 
 | `max_identical_inputs` | `10` | Một tool được gọi với cùng input chừng này lần trong 50 lời gọi gần nhất, bất kể kết quả và bất kể có lỗi hay không: luật của Python đếm cái này trên toàn run với ngưỡng của `max_identical_tool_calls`; ở đây cách đếm nới hơn (10, trong một cửa sổ), và một lời gọi write hay exec thành công với một input mới (không nằm trong 50 lời gọi như vậy gần nhất) xóa bộ đếm của mọi lời gọi khác, cả input giống nhau lẫn kết quả giống nhau (một lần sửa đổi thứ mà lần chạy test kế tiếp tìm thấy), nên một run sửa-và-test dài không bị cắt. Cùng một lời gọi, hay một chu trình các lời gọi write hoặc exec, chạy đi chạy lại mà không có lần sửa mới nào ở giữa vẫn được đếm. Nó chặn một vòng lặp mà kết quả đổi mỗi lần (một timestamp) hoặc luân phiên giữa vài lời gọi. Một tool poll không được đếm. `0` tắt kiểm tra này; không có trên wire khi bằng `10` |
 | `max_consecutive_failures` | `3` | Chừng này batch tool liên tiếp mà mọi lời gọi đều lỗi. Một batch có một lời gọi thành công thì đếm lại từ đầu. `0` tắt kiểm tra này |
 | `max_idle_turns` | `25` | Thêm một lượt liên tiếp nữa sẽ kết thúc mà không có lời gọi provider, điều mà chỉ một callback `before_provider_call` trả lời `force_continue` mới gây ra. Tối thiểu `1`: kiểm tra này luôn bật |
+| `force_final_answer` | `false` | Thay vì kết thúc ngay, guard bị kích hoạt cho model thêm một lượt không có tool và yêu cầu câu trả lời cuối; run kết thúc bằng câu trả lời đó. Model vẫn gọi tool thì run kết thúc như khi không đặt. `max_idle_turns` luôn kết thúc run |
 
 Một run kích hoạt nó sẽ stream một event `loop_guard` (`reason`
 `repeated_tool_call`, `repeated_failures` hoặc `idle_turns`), một `error` tên
@@ -369,7 +370,7 @@ lần lặp ngay (`BashOutput` đánh dấu nó đã xong trong metadata của k
 tool](./tools.md#host-tool) khai báo `polls=True`, và một [MCP
 server](#mcp_servers) liệt kê các tool poll của nó trong `polls`; kết quả của chúng báo
 một lần poll đã xong bằng metadata `{"poll_done": true}`.
-`force_final_answer` của Python không có. Một tenant từ xa không được nâng
+Một tenant từ xa không được nâng
 `max_idle_turns` quá 25.
 
 Giá trị mặc định không được ghi vào spec, nên bỏ `loop_guard` đi thì giữ nguyên

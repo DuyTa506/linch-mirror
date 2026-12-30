@@ -79,7 +79,7 @@ impl Runner {
     /// `None`: it meets them, or the policy has none; otherwise the answer
     /// went back to the model, or the run ended failed.
     pub(super) async fn gate_answer(&mut self, text: &str) -> Result<Option<Checked>, RunError> {
-        let Some(gates) = &self.gates else {
+        let Some(gates) = self.gates.as_ref().filter(|_| !self.watch.forced()) else {
             return Ok(None);
         };
         let offered = |name: &str| self.snapshot.resolve(name).is_some();
@@ -104,7 +104,7 @@ impl Runner {
         text: &str,
         answer: &str,
     ) -> Result<Option<Checked>, RunError> {
-        let Some(gates) = &self.gates else {
+        let Some(gates) = self.gates.as_ref().filter(|_| !self.watch.forced()) else {
             return Ok(None);
         };
         if answer == text {

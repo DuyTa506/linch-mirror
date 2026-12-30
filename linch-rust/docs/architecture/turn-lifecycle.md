@@ -284,8 +284,10 @@ a finished command answers the same to every read. Its failures still count
 toward the streak. The `ToolCallEnd` reaches the guard live through the
 journal sink and is read back from the log on a resume like the rest.
 
-Python's `force_final_answer` (one more turn with no tools) is not ported:
-a trip stops.
+With `force_final_answer` a trip on tool calls gives the run one more turn
+instead: the request carries no tools and a reminder asks for the final
+answer, and no schema retry, verifier, stop hook or continuation follows it.
+A response that calls a tool anyway ends the run.
 
 Nothing is checkpointed for the guard. `Watch::of` (`loop_guard.rs:301`)
 folds the run's durable events: an `assistant` event names the calls of its

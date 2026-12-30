@@ -1,12 +1,73 @@
-"""What a provider supports and what its server lists: plain data."""
+"""What a provider supports and what its server lists, and the `host`
+provider, whose model calls this process makes."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal, Protocol
 
 JsonObject = dict[str, Any]
+
+ProviderErrorType = Literal["connect", "transport", "status", "invalid_request", "context_length"]
+
+
+class HostProviderError(Exception):
+    """Raise it from `HostProvider.stream` to fail the model call by class.
+
+    The run then retries, fails over or compacts as it does for a provider
+    of its own. Any other exception fails the call for good.
+
+    Attributes:
+        type: `connect` (no connection) and `transport` (the stream broke)
+            are retried; `status` is retried for a 408, 429 or 5xx;
+            `context_length` has the run compact, when compaction is on;
+            `invalid_request` is not retried.
+        status: The HTTP status, for `status`.
+        retry_after: Seconds the provider asked to wait, for `status`.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        type: ProviderErrorType,
+        *,
+        status: int | None = None,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.type: ProviderErrorType = type
+        self.status = status
+        self.retry_after = retry_after
+
+    def wire(self) -> JsonObject:
+        """The `error` of a `provider.call` answer."""
+        error: JsonObject = {"type": self.type, "message": str(self)}
+        if self.status is not None:
+            error["status"] = self.status
+        if self.retry_after is not None:
+            error["retry_after_ms"] = round(self.retry_after * 1000)
+        return error
+
+
+class HostProvider(Protocol):
+    """The model calls of an agent whose config says `"provider": {"id": "host"}`."""
+
+    def stream(self, request: JsonObject) -> AsyncIterator[JsonObject]:
+        """Make one model call and yield its events as they come.
+
+        An async generator does. It is closed when the run no longer wants
+        the answer.
+
+        Args:
+            request: The provider request: `model`, `system`, `messages`,
+                `tools` and the settings that are set.
+
+        Returns:
+            The events, as `linch_rust.scripted.text_turn` and `tool_turn`
+            show them: a `message_start`, the content, a `message_end`.
+        """
+        ...
 
 
 @dataclass(frozen=True)

@@ -25,6 +25,7 @@ the [architecture providers page](../architecture/providers.md).
 | `sglang` | `SGLANG_API_KEY`, optional | none | `base_url`, required; `context_window` |
 | `llamacpp` | `LLAMA_API_KEY`, optional | none | `base_url`, required; `context_window` |
 | `scripted` | none | none | `turns`, required; `context_window` |
+| `host` | none | none | `context_window`, `native_output_schema`; your own client makes the calls ([below](#the-host-provider)) |
 
 `base_url` replaces the provider's endpoint. Any other field is refused at open
 with a `ProtocolError` (code -32602), so a config can never carry an
@@ -402,6 +403,33 @@ A run that needs more turns than the script holds ends with an `error` event
 (`scripted provider ran out of turns after N`) and a `result` of subtype
 `error`. The script is not part of the run contract, so a test can resume a
 run on a new server whose script holds only the turns still to come.
+
+## The host provider
+
+`host` makes the model calls in your own process, with your own client
+object. Pass it to `open_agent`; it yields the events of a call as they come:
+
+```python
+class MyProvider:
+    async def stream(self, request):
+        yield {"type": "message_start", "model": request["model"]}
+        async for text in my_client(request["messages"]):
+            yield {"type": "text_delta", "text": text}
+        yield {"type": "message_end", "stop_reason": "end_turn", "usage": usage}
+
+
+agent = await server.open_agent(
+    {"namespace": "app", "spec": {"model": "my-model"}, "provider": {"id": "host"}},
+    provider=MyProvider(),
+)
+```
+
+Raise `HostProviderError(message, type)` to fail a call by class (`connect`,
+`transport`, `status`, `context_length`, `invalid_request`), so that retries,
+fallback and compaction work as for the other providers. Any other exception
+fails the call for good. The provider answers on the connection that opened
+the agent, so a remote tenant cannot use it, and an agent with it cannot run
+in the background (`-32040`, `host_provider`).
 
 ## Every provider, opened offline
 

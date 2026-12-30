@@ -105,7 +105,9 @@ message cuối cùng của một run. Nó cũng gửi các request riêng: `tool
 cho một host tool (`crates/linch-rpc/src/protocol/call.rs:12`,
 `crates/linch-rpc/src/server/host.rs:70`) và `hook.call` cho một callback
 (`crates/linch-rpc/src/protocol/hook.rs:46`,
-`crates/linch-rpc/src/server/callback.rs:128`). Id của chúng là `srv-<n>`, nên
+`crates/linch-rpc/src/server/callback.rs:128`), và `provider.call` cho một lời gọi
+model của provider `host` (`server/host_provider.rs`), được client stream bằng các
+notification `provider.event` trước khi trả lời. Id của chúng là `srv-<n>`, nên
 không bao giờ trùng với id số của client; một lời gọi thôi không chờ nữa sẽ gửi
 `$/cancelRequest` `{id}` và bỏ một câu trả lời đến muộn
 (`crates/linch-rpc/src/server/peer.rs:1-7`).
@@ -153,7 +155,7 @@ docs (`lib.rs:518-569`) và các mã nằm trong `crates/linch-rpc/src/error.rs:
 | -32036 | `MODEL_NOT_FOUND` | `ModelNotFound` | `provider.model` nêu một model mà danh sách không có; `data.model`, và `data.truncated` khi danh sách bị cắt ngắn |
 | -32037 | `PROVIDER_REQUEST_FAILED` | `ProviderRequestFailed` | Không hỏi được provider, hoặc nó trả lỗi; `data: {kind, status?}`, `kind` là một trong `unreachable` (connect, reset và timeout như nhau), `status`, `invalid_request`, `other`. Một thông báo cố định cho mỗi kind: không bao giờ có key, URL hay lời của vendor |
 | -32038 | `INVALID_STEER` | `InvalidSteer` | `run.steer` với text trống hoặc quá 16 KiB, id không dùng được, hoặc một run đang rảnh (xếp hàng, hoặc đang chạy mà không server nào điều khiển: hãy resume nó trước); `data.reason`. Chưa ghi gì |
-| -32040 | `NOT_BACKGROUND` | `NotBackground` | `schedule.create` hay `job.enqueue` cho một agent không chạy nền được; `data.reason` là `memory_store`, `host_tools`, `callbacks` hoặc `remote_execution` |
+| -32040 | `NOT_BACKGROUND` | `NotBackground` | `schedule.create` hay `job.enqueue` cho một agent không chạy nền được; `data.reason` là `memory_store`, `host_tools`, `callbacks`, `host_provider` hoặc `remote_execution` |
 | -32041 | `SCHEDULE_NOT_FOUND` | `ScheduleNotFound` | Namespace của agent không có schedule với id đó |
 | -32042 | `SCHEDULE_EXISTS` | `ScheduleExists` | Namespace đã có một schedule với id đó |
 | -32043 | `JOB_NOT_FOUND` | `JobNotFound` | Namespace không có job với id đó, hoặc lịch sử của nó đã bị dọn |

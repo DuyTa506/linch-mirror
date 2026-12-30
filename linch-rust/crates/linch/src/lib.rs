@@ -73,7 +73,7 @@ pub use config::{
 pub use error::OpenError;
 pub use linch_core::*;
 pub use migrate::{SchemaStatus, check, migrate};
-pub use open::{OpenedAgent, RELEASE_WAIT};
+pub use open::{Host, OpenedAgent, RELEASE_WAIT};
 pub use pools::PgPools;
 pub use profile::{Profile, ProfileError};
 

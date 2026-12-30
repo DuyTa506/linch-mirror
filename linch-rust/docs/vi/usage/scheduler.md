@@ -119,7 +119,7 @@ lời gọi đọc thất bại vì các bảng cũ hơn của server, câu tr�
 Agent bạn lập lịch cần các store Postgres, không có host tool hay callback, và không có
 backend thực thi `remote` cho `Bash` (lệnh của nó chạy trên máy của client): một run nền
 không có client nào để gọi ngược lại. Nếu không, lời gọi ném `NotBackground` với `reason` là
-`memory_store`, `host_tools`, `callbacks` hoặc `remote_execution`. Hãy cho agent các tool
+`memory_store`, `host_tools`, `callbacks`, `host_provider` hoặc `remote_execution`. Hãy cho agent các tool
 workspace hoặc MCP, và một backend `local`, `sandbox` hay `docker`, thay vào đó.
 
 Một lịch luôn chạy cấu hình mà nó được tạo cùng; muốn đổi thì mở lại agent và tạo một lịch

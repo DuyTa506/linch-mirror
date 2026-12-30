@@ -527,6 +527,7 @@ pub(super) async fn continue_run(
     let snapshot = runner.agent.snapshot();
     let (polls, writes) = (snapshot.polls(), snapshot.writes());
     runner.watch = Watch::of(&runner.agent.spec.loop_guard, polls, writes, &events);
+    runner.narrow();
     runner.gates = (runner.agent.gates.clone()).map(|rules| Gates::of(rules, &events));
     let forced = crate::compaction::Forced::of(&events, checkpoint.turn);
     (runner.forced, runner.summary_calls) = (forced.spent, forced.summary_calls);

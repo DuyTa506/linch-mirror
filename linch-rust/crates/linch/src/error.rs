@@ -23,6 +23,10 @@ pub enum OpenError {
     /// The provider client could not be built.
     #[error("provider could not be built: {0}")]
     Provider(#[source] ProviderError),
+    /// The provider is `host`, and nothing makes its calls: only a client
+    /// that opens the agent over its own connection does.
+    #[error("a host provider answers over its client's connection, and there is none here")]
+    HostProvider,
     /// The workspace root is missing or not a directory.
     #[error("workspace unusable: {0}")]
     Workspace(#[source] FsError),

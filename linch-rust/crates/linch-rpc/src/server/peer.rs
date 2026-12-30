@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use linch::{JsonObject, JsonValue};
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use super::{Outbox, lock};
@@ -60,6 +60,8 @@ struct Inner {
 struct Calls {
     closed: bool,
     waiting: HashMap<String, oneshot::Sender<Answer>>,
+    /// The `provider.call`s whose events may be streamed, by `call_id`.
+    streams: HashMap<String, mpsc::UnboundedSender<Vec<JsonValue>>>,
 }
 
 /// What came back for a server request.
@@ -73,6 +75,18 @@ enum Answer {
 struct Waiting<'a> {
     peer: &'a Inner,
     id: String,
+}
+
+/// Keeps a `provider.call` listening for its events; dropping it stops.
+pub(crate) struct Listening {
+    peer: Peer,
+    call_id: String,
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        lock(&self.peer.0.calls).streams.remove(&self.call_id);
+    }
 }
 
 impl Peer {
@@ -145,6 +159,30 @@ impl Peer {
         let waiter = lock(&self.0.calls).waiting.remove(id);
         if let Some(waiter) = waiter {
             let _ = waiter.send(Answer::Response(response));
+        }
+    }
+
+    /// Take the events the client streams for `call_id`, in the order it
+    /// sent them, until the guard is dropped. The queue is unbounded: the
+    /// read loop must not wait for one run, and what it holds is one model
+    /// response the client chose to send.
+    pub(crate) fn listen(
+        &self,
+        call_id: String,
+    ) -> (Listening, mpsc::UnboundedReceiver<Vec<JsonValue>>) {
+        let (sender, events) = mpsc::unbounded_channel();
+        lock(&self.0.calls).streams.insert(call_id.clone(), sender);
+        let listening = Listening {
+            peer: self.clone(),
+            call_id,
+        };
+        (listening, events)
+    }
+
+    /// Hand `events` to the call they belong to; dropped when it is over.
+    pub(crate) fn stream(&self, call_id: &str, events: Vec<JsonValue>) {
+        if let Some(sender) = lock(&self.0.calls).streams.get(call_id) {
+            let _ = sender.send(events);
         }
     }
 

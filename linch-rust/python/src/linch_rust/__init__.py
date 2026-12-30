@@ -163,6 +163,8 @@ from .monitor import (
     Usage,
 )
 from .provider import (
+    HostProvider,
+    HostProviderError,
     ModelInfo,
     ModelList,
     ProviderCapabilities,
@@ -259,6 +261,8 @@ __all__ = [
     "RemoteExecution",
     "SandboxExecution",
     "HookEvent",
+    "HostProvider",
+    "HostProviderError",
     "HostTool",
     "InitEvent",
     "InputRequestEvent",

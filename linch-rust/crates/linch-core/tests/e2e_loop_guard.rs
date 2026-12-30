@@ -637,3 +637,156 @@ async fn a_crash_at_any_write_keeps_a_finished_poll_a_repeat() {
         }
     }
 }
+
+fn forcing() -> AgentSpec {
+    let mut spec = spec();
+    spec.loop_guard.force_final_answer = true;
+    spec
+}
+
+/// Three identical calls, then what the model says when told to answer.
+fn stuck_then(last: ScriptedTurn) -> Vec<ScriptedTurn> {
+    let calls = (0..3).map(|turn| call(turn, "Read", "same"));
+    calls.chain([last]).collect()
+}
+
+/// Python's `force_final_answer`: the run that trips is told to answer and
+/// offered no tool, and its text completes it.
+#[tokio::test]
+async fn a_forced_final_answer_completes_the_run_without_tools() {
+    let stores = Arc::new(Stores::default());
+    let provider = Arc::new(Replay::new(stuck_then(text_turn("what I know"))));
+    let hooks = Hooks::default();
+    let tools = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = tools.clone();
+    let look = hook::<BeforeProviderCall>("look", move |request| {
+        let request = &request.request;
+        let offered = (request.tools.len(), request.tool_choice.is_some());
+        seen.lock().unwrap().push(offered);
+        Ok(BeforeProviderCallResponse::Continue)
+    });
+    let _ = hooks.before_provider_call.register(look.arc()).unwrap();
+    let agent = agent_on(forcing(), provider, hooks, stores.clone(), &Runs::default());
+    let stream = agent.run("go", RunOptions::new("s1"));
+    let run_id = stream.run_id().clone();
+    finish(stream).await;
+
+    let (status, events) = ended(&stores, &run_id).await;
+    assert_eq!(status, RunStatus::Completed);
+    let guard = guards(&events);
+    assert_eq!(guard.len(), 1, "{guard:?}");
+    assert_eq!(guard[0]["reason"], "repeated_tool_call");
+    assert_eq!(guard[0]["action"], "force_final");
+    assert!(errors(&events).is_empty());
+    let seen = tools.lock().unwrap().clone();
+    assert_eq!(seen, [(1, false), (1, false), (1, false), (0, false)]);
+    let session = messages(&*stores, "s1").await;
+    assert_eq!(session.len(), 9, "{session:?}");
+    assert!(session[7].text().contains("stuck in a loop"));
+    let Some(Event::Result(result)) = events.last().map(|e| &e.event) else {
+        panic!("no result");
+    };
+    assert_eq!(result.final_text.as_deref(), Some("what I know"));
+}
+
+/// A model that calls a tool even so runs nothing more, and the run ends as
+/// the guard alone would have ended it.
+#[tokio::test]
+async fn a_tool_call_in_place_of_the_forced_answer_ends_the_run() {
+    let (stores, runs) = (Arc::new(Stores::default()), Runs::default());
+    let provider = Arc::new(Replay::new(stuck_then(call(3, "Read", "other"))));
+    let hooks = Hooks::default();
+    let agent = agent_on(forcing(), provider.clone(), hooks, stores.clone(), &runs);
+    let stream = agent.run("go", RunOptions::new("s1"));
+    let run_id = stream.run_id().clone();
+    finish(stream).await;
+
+    let (status, events) = ended(&stores, &run_id).await;
+    assert_eq!(status, RunStatus::Failed);
+    let actions: Vec<Value> = (guards(&events).iter())
+        .map(|guard| guard["action"].clone())
+        .collect();
+    assert_eq!(actions, ["force_final", "stop"]);
+    assert_eq!(errors(&events), ["LoopGuardError"]);
+    assert_eq!(provider.calls().values().sum::<u32>(), 4);
+    assert_eq!(runs.lock().unwrap().len(), 3, "the fourth call did not run");
+}
+
+/// The forced answer is not sent back for its schema: it is the last one.
+#[tokio::test]
+async fn a_forced_answer_gets_no_schema_retry() {
+    let stores = Arc::new(Stores::default());
+    let provider = Arc::new(Replay::new(stuck_then(text_turn("not json"))));
+    let mut spec = forcing();
+    spec.output_schema = Some(
+        serde_json::from_value(json!({"name": "answer", "schema": {"type": "object"}})).unwrap(),
+    );
+    spec.structured_output_retries = 2;
+    let hooks = Hooks::default();
+    let agent = agent_on(
+        spec,
+        provider.clone(),
+        hooks,
+        stores.clone(),
+        &Runs::default(),
+    );
+    let stream = agent.run("go", RunOptions::new("s1"));
+    let run_id = stream.run_id().clone();
+    finish(stream).await;
+    let (status, events) = ended(&stores, &run_id).await;
+    assert_eq!(status, RunStatus::Failed);
+    assert_eq!(errors(&events), ["StructuredOutputError"]);
+    assert_eq!(provider.calls().values().sum::<u32>(), 4);
+}
+
+/// Whether the run was told to answer is read back from its log: a crash at
+/// any write resumes to one trip, one reminder and the answer.
+#[tokio::test]
+async fn a_crash_at_any_write_still_forces_one_answer() {
+    let turns = || {
+        // A crash that interrupts a call costs one more identical call.
+        let calls = (0..3).map(|turn| call(turn, "Read", "same"));
+        Arc::new(Replay::new(calls.chain([text_turn("done")]).collect()))
+    };
+    let clean = Arc::new(Stores::default());
+    let agent = agent_on(
+        forcing(),
+        turns(),
+        Hooks::default(),
+        clean.clone(),
+        &Runs::default(),
+    );
+    finish(agent.run("go", RunOptions::new("s1"))).await;
+    let writes = clean.log.lock().unwrap().len() as u64;
+    for n in 1..=writes {
+        for timing in [FaultTiming::Before, FaultTiming::After] {
+            let context = format!("write {n} failing {timing:?}");
+            let (stores, runs) = (Arc::new(Stores::default()), Runs::default());
+            let provider = turns();
+            let faulty = Arc::new(Faulty::new(stores.clone(), n, timing));
+            let hooks = Hooks::default();
+            let stream = agent_on(forcing(), provider.clone(), hooks, faulty, &runs)
+                .run("go", RunOptions::new("s1"));
+            let run_id = stream.run_id().clone();
+            assert!(drain(stream).await.1.is_some(), "{context}");
+            let hooks = Hooks::default();
+            let agent = agent_on(forcing(), provider.clone(), hooks, stores.clone(), &runs);
+            let run_id = recover(&agent, &stores, run_id).await;
+
+            let (status, events) = ended(&stores, &run_id).await;
+            assert_eq!(status, RunStatus::Completed, "{context}");
+            let session = messages(&*stores, "s1").await;
+            let interrupted = (session.iter()).any(|message| {
+                result_texts(message) == [linch_core::journal::INTERRUPTED_TOOL_TEXT]
+            });
+            // The interrupted call is an error, so the third turn does not
+            // reach the limit and the text ends the run by itself.
+            let trips = usize::from(!interrupted);
+            assert_eq!(guards(&events).len(), trips, "{context}");
+            let told = (session.iter())
+                .filter(|message| message.text().contains("stuck in a loop"))
+                .count();
+            assert_eq!(told, trips, "{context}: {session:?}");
+        }
+    }
+}

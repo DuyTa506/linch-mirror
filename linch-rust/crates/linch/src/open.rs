@@ -39,6 +39,16 @@ use linch_ext::deep_agent::DeepAgent;
 
 mod reload;
 
+/// What the host that opens an agent runs for it, over a connection it
+/// keeps; a worker or a schedule has none.
+#[derive(Default)]
+pub struct Host {
+    /// Runs the commands of a `remote` execution backend.
+    pub exec: Option<Arc<dyn RemoteExec>>,
+    /// Makes the model calls of a `host` provider.
+    pub provider: Option<Arc<dyn Provider>>,
+}
+
 impl AgentConfig {
     /// Open the agent this config describes, with no tools or hooks beyond
     /// what the config declares and a Postgres pool of its own. Same as
@@ -131,11 +141,36 @@ impl AgentConfig {
     ///         [`OpenError::Execution`] when `execution` is `remote` and
     ///         `remote` is `None`.
     pub async fn open_with_remote(
-        mut self,
+        self,
         tools: Arc<ToolRegistry>,
         hooks: Arc<Hooks>,
         pools: &PgPools,
         remote: Option<Arc<dyn RemoteExec>>,
+    ) -> Result<OpenedAgent, OpenError> {
+        let host = Host {
+            exec: remote,
+            provider: None,
+        };
+        self.open_with_host(tools, hooks, pools, host).await
+    }
+
+    /// [`Self::open_with_remote`] with everything the host that opens the
+    /// agent may run for it.
+    ///
+    /// Args:
+    ///     host: What the host runs. Its provider is used only by a config
+    ///         whose `provider` is `host`.
+    ///
+    /// Raises:
+    ///     OpenError: As for [`Self::open_with_remote`], and
+    ///         [`OpenError::HostProvider`] when the config's `provider` is
+    ///         `host` and `host.provider` is `None`.
+    pub async fn open_with_host(
+        mut self,
+        tools: Arc<ToolRegistry>,
+        hooks: Arc<Hooks>,
+        pools: &PgPools,
+        host: Host,
     ) -> Result<OpenedAgent, OpenError> {
         if self.schedule_tools {
             schedule_tools_bound(&self.stores, &tools)?;
@@ -151,7 +186,10 @@ impl AgentConfig {
                 max,
             )
         });
-        let provider = provider(self.provider, true, Some(&pools.clients()))?;
+        let provider = match (&self.provider, host.provider) {
+            (ProviderConfig::Host { .. }, Some(provider)) => provider,
+            _ => provider(self.provider, true, Some(&pools.clients()))?,
+        };
         // A self-hosted server reports its context window here, before the
         // offload threshold and the skill listing are derived from it.
         provider.prepare().await;
@@ -163,7 +201,8 @@ impl AgentConfig {
                 let (reads, processes) = (Arc::clone(&reads), Arc::clone(&processes));
                 let execution = self.bash.then(|| self.execution.unwrap_or_default());
                 let (root, backend) =
-                    register_workspace(&tools, root, reads, processes, execution, remote).await?;
+                    register_workspace(&tools, root, reads, processes, execution, host.exec)
+                        .await?;
                 (Some(root), backend)
             }
             None => (None, None),
@@ -614,6 +653,7 @@ fn provider(
     clients: Option<&HttpClients>,
 ) -> Result<Arc<dyn Provider>, OpenError> {
     let built: Arc<dyn Provider> = match config {
+        ProviderConfig::Host { .. } => return Err(OpenError::HostProvider),
         ProviderConfig::Scripted {
             turns,
             context_window,
@@ -746,8 +786,8 @@ fn provider(
 }
 
 /// The variable `config`'s provider reads its key from, which names the
-/// key a provider gate is shared by; empty for the scripted provider, which
-/// has none.
+/// key a provider gate is shared by; empty for the host and scripted
+/// providers, which have none.
 fn key_env(config: &ProviderConfig) -> &'static str {
     match config {
         ProviderConfig::DeepSeek { .. } => deepseek::API_KEY_ENV,
@@ -759,7 +799,7 @@ fn key_env(config: &ProviderConfig) -> &'static str {
         ProviderConfig::Vllm { .. } => "VLLM_API_KEY",
         ProviderConfig::SgLang { .. } => "SGLANG_API_KEY",
         ProviderConfig::LlamaCpp { .. } => "LLAMA_API_KEY",
-        ProviderConfig::Scripted { .. } => "",
+        ProviderConfig::Host { .. } | ProviderConfig::Scripted { .. } => "",
     }
 }
 
@@ -774,7 +814,7 @@ fn base_url(config: &ProviderConfig) -> Option<&str> {
         ProviderConfig::Vllm { base_url, .. }
         | ProviderConfig::SgLang { base_url, .. }
         | ProviderConfig::LlamaCpp { base_url, .. } => Some(base_url),
-        ProviderConfig::Scripted { .. } => None,
+        ProviderConfig::Host { .. } | ProviderConfig::Scripted { .. } => None,
     }
 }
 

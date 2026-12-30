@@ -127,7 +127,7 @@ The agent you schedule needs Postgres stores, no host tools or callbacks,
 and no `remote` execution backend for `Bash` (its commands run on the
 client's machine): a background run has no client to call back. Otherwise the
 call raises `NotBackground` with `reason` `memory_store`, `host_tools`,
-`callbacks` or `remote_execution`. Give the agent workspace or MCP tools, and
+`callbacks`, `host_provider` or `remote_execution`. Give the agent workspace or MCP tools, and
 a `local`, `sandbox` or `docker` backend, instead.
 
 A schedule always runs the config it was created with; open the agent again

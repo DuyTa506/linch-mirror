@@ -190,7 +190,7 @@ A run that fails inside, without an exception, ends with an `error` event and a
 
 | Raised | Cause | Fix |
 |---|---|---|
-| `NotBackground` (-32040) | `schedule.create` or `job.enqueue` for an agent that cannot run in the background; `.reason` is `memory_store`, `host_tools`, `callbacks` or `remote_execution` (a `remote` execution backend answers on the client's connection) | Use Postgres stores, no host tools or callbacks, and a `local`, `sandbox` or `docker` backend ([Scheduler](./scheduler.md#which-agents-can-run-in-the-background)) |
+| `NotBackground` (-32040) | `schedule.create` or `job.enqueue` for an agent that cannot run in the background; `.reason` is `memory_store`, `host_tools`, `callbacks`, `host_provider` or `remote_execution` (a `remote` execution backend answers on the client's connection) | Use Postgres stores, no host tools or callbacks, and a `local`, `sandbox` or `docker` backend ([Scheduler](./scheduler.md#which-agents-can-run-in-the-background)) |
 | `ScheduleNotFound` (-32041), `ScheduleExists` (-32042), `JobNotFound` (-32043) | An unknown schedule, a taken schedule id, an unknown or pruned job | Check the id and the agent's namespace |
 | `InvalidSchedule` (-32044) | A cron pattern that does not parse or never fires, an unknown time zone, an interval out of range, or both or neither of `cron` and `interval_ms`; `.reason` | Fix the timing |
 | A job fails with a reason naming `max_turns` and a budget | A stored definition made before a tenant had to bound its runs (`run_bound`); each fire of its schedule fails the same way, and `job.list` shows the reason | Set `max_turns` or a budget cap, open the agent again and schedule it anew |

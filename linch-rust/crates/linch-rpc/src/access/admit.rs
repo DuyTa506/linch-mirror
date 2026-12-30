@@ -384,6 +384,12 @@ impl Allowlists {
             let message = "the scripted provider is not allowed on this connection";
             return Err(refused("provider", message.into()));
         }
+        // Its calls run in the client, past the server's keys, endpoint
+        // allowlist and rate limits, so a tenant has none.
+        if matches!(provider, ProviderConfig::Host { .. }) {
+            let message = "the host provider is only for a local connection";
+            return Err(refused("provider", message.into()));
+        }
         self.admit_provider_request(provider)?;
         let Some(url) = base_url(provider) else {
             return Ok(());
@@ -554,7 +560,7 @@ fn base_url(provider: &ProviderConfig) -> Option<&str> {
         ProviderConfig::Vllm { base_url, .. }
         | ProviderConfig::SgLang { base_url, .. }
         | ProviderConfig::LlamaCpp { base_url, .. } => Some(base_url),
-        ProviderConfig::Scripted { .. } => None,
+        ProviderConfig::Host { .. } | ProviderConfig::Scripted { .. } => None,
     }
 }
 

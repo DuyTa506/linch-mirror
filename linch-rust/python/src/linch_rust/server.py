@@ -22,7 +22,7 @@ from .config import AgentConfig
 from .errors import LinchError
 from .exec_host import ExecutionHost
 from .info import ServerInfo, handshake
-from .provider import ModelInfo, ModelList, ProviderCapabilities
+from .provider import HostProvider, ModelInfo, ModelList, ProviderCapabilities
 from .run import Observer
 from .tools import HostTool
 
@@ -232,6 +232,7 @@ class Server:
         callbacks: Sequence[Callback] = (),
         *,
         execution: ExecutionHost | None = None,
+        provider: HostProvider | None = None,
         telemetry: Telemetry | None = None,
     ) -> Agent:
         """Open an agent from its config, with host tools and callbacks.
@@ -250,6 +251,8 @@ class Server:
                 execution backend, in this process (`SubprocessHost` is a
                 reference one). The agent's commands run wherever it runs
                 them; it must kill them when `close(agent)` is called.
+            provider: What makes the model calls of a `host` provider, in
+                this process.
             telemetry: The OpenTelemetry providers its runs are traced and
                 measured with (see `linch_rust.otel`); the global ones when
                 absent and the `otel` extra is installed, none otherwise.
@@ -263,12 +266,15 @@ class Server:
             ProtocolError: The config or a declaration is invalid.
             NotAllowed: A remote server's allowlists refused the config.
             ValueError: The config's backend is `remote` and no `execution`
-                host was given.
+                host was given, or its provider is `host` and no `provider`
+                was given.
         """
         conn = self._started()
         chosen = config.get("execution")
         if execution is None and chosen is not None and chosen["backend"] == "remote":
             raise ValueError("a remote execution backend needs open_agent(execution=...)")
+        if provider is None and config["provider"].get("id") == "host":
+            raise ValueError("a host provider needs open_agent(provider=...)")
         params: dict[str, Any] = dict(config)
         if tools:
             params["tools"] = [host_tool.spec() for host_tool in tools]
@@ -281,6 +287,7 @@ class Server:
             {host_tool.name: host_tool for host_tool in tools},
             {(declared.point, declared.policy_id): declared for declared in callbacks},
             execution,
+            provider,
         )
         skipped = [
             Skipped(str(item["path"]), str(item["reason"]), str(item["detail"]))

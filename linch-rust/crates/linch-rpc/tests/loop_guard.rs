@@ -59,7 +59,7 @@ async fn agent_open_refuses_a_loop_guard_that_cannot_run() {
     let error = rpc.call(method::AGENT_OPEN, config).await.unwrap_err();
     assert_eq!(code_of(error), code::BUILD_INVALID);
     let mut unknown = scripted(vec![], None, "");
-    unknown["spec"]["loop_guard"] = json!({"force_final_answer": true});
+    unknown["spec"]["loop_guard"] = json!({"stop_after": 3});
     let error = rpc.call(method::AGENT_OPEN, unknown).await.unwrap_err();
     assert_ne!(code_of(error), code::BUILD_INVALID, "a decode error");
 }

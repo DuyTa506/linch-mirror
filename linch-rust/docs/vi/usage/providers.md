@@ -27,6 +27,7 @@ server; cách mỗi adapter ánh xạ request, thinking và usage nằm ở
 | `sglang` | `SGLANG_API_KEY`, tùy chọn | không có | `base_url`, bắt buộc; `context_window` |
 | `llamacpp` | `LLAMA_API_KEY`, tùy chọn | không có | `base_url`, bắt buộc; `context_window` |
 | `scripted` | không có | không có | `turns`, bắt buộc; `context_window` |
+| `host` | không có | không có | `context_window`, `native_output_schema`; client của bạn thực hiện lời gọi ([bên dưới](#provider-host)) |
 
 `base_url` thay thế endpoint của provider. Mọi trường khác đều bị từ chối lúc mở
 bằng một `ProtocolError` (code -32602), nên một config không bao giờ có thể chứa
@@ -399,6 +400,32 @@ Một run cần nhiều lượt hơn số lượt trong script sẽ kết thúc 
 (`scripted provider ran out of turns after N`) và một `result` có subtype `error`.
 Script không thuộc hợp đồng của run, nên một test có thể resume một run trên
 server mới mà script của nó chỉ chứa các lượt còn lại.
+
+## Provider host
+
+`host` thực hiện lời gọi model ngay trong process của bạn, bằng client của bạn.
+Truyền nó vào `open_agent`; nó yield các event của một lời gọi khi chúng tới:
+
+```python
+class MyProvider:
+    async def stream(self, request):
+        yield {"type": "message_start", "model": request["model"]}
+        async for text in my_client(request["messages"]):
+            yield {"type": "text_delta", "text": text}
+        yield {"type": "message_end", "stop_reason": "end_turn", "usage": usage}
+
+
+agent = await server.open_agent(
+    {"namespace": "app", "spec": {"model": "my-model"}, "provider": {"id": "host"}},
+    provider=MyProvider(),
+)
+```
+
+Ném `HostProviderError(message, type)` để báo loại lỗi (`connect`, `transport`,
+`status`, `context_length`, `invalid_request`), nhờ đó retry, fallback và compaction
+hoạt động như với các provider khác. Mọi exception khác làm lời gọi thất bại hẳn.
+Provider trả lời trên chính kết nối đã mở agent, nên tenant từ xa không dùng được nó,
+và agent dùng nó không chạy nền được (`-32040`, `host_provider`).
 
 ## Mở mọi provider ngoại tuyến
 

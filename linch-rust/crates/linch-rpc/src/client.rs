@@ -184,6 +184,17 @@ impl Client {
         Self::connect_with(reader, writer, handler)
     }
 
+    /// Send the notification `method`, which has no answer.
+    ///
+    /// Raises:
+    ///     ClientError: If the params do not encode as an object, or the
+    ///         connection is closed.
+    pub async fn notify<P: Serialize>(&self, method: &str, params: &P) -> Result<(), ClientError> {
+        let notification = Notification::new(method, serde_json::to_value(params)?);
+        let line = serde_json::to_string(&notification)?;
+        (self.outbox.send(line).await).map_err(|_| ClientError::Closed)
+    }
+
     /// Call `method` with `params` and decode its result as `T`.
     ///
     /// Raises:

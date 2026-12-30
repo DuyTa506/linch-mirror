@@ -195,7 +195,7 @@ một `result` có subtype `error`:
 
 | Raise | Nguyên nhân | Cách khắc phục |
 |---|---|---|
-| `NotBackground` (-32040) | `schedule.create` hay `job.enqueue` cho một agent không chạy nền được; `.reason` là `memory_store`, `host_tools`, `callbacks` hoặc `remote_execution` (backend thực thi `remote` trả lời trên connection của client) | Dùng store Postgres, không host tool hay callback, và một backend `local`, `sandbox` hay `docker` ([Scheduler](./scheduler.md#agent-nào-chạy-nền-được)) |
+| `NotBackground` (-32040) | `schedule.create` hay `job.enqueue` cho một agent không chạy nền được; `.reason` là `memory_store`, `host_tools`, `callbacks`, `host_provider` hoặc `remote_execution` (backend thực thi `remote` trả lời trên connection của client) | Dùng store Postgres, không host tool hay callback, và một backend `local`, `sandbox` hay `docker` ([Scheduler](./scheduler.md#agent-nào-chạy-nền-được)) |
 | `ScheduleNotFound` (-32041), `ScheduleExists` (-32042), `JobNotFound` (-32043) | Một schedule không biết, một id schedule đã dùng, một job không biết hoặc đã bị dọn | Kiểm tra id và namespace của agent |
 | `InvalidSchedule` (-32044) | Một mẫu cron không parse được hoặc không bao giờ kích hoạt, múi giờ không biết, interval ngoài khoảng, hoặc có cả hai hay không có `cron` lẫn `interval_ms`; `.reason` | Sửa thời gian |
 | Một job thất bại với lý do nêu `max_turns` và budget | Một định nghĩa đã lưu từ trước khi tenant phải giới hạn run (`run_bound`); mỗi lần kích hoạt của schedule cũng thất bại như vậy, và `job.list` hiển thị lý do | Đặt `max_turns` hoặc một trần budget, mở lại agent và lập lịch lại |

@@ -14,6 +14,7 @@ use crate::error::ErrorObject;
 mod call;
 mod exec;
 mod hook;
+mod host_provider;
 mod info;
 pub mod monitor;
 mod open;
@@ -27,6 +28,7 @@ pub use hook::{
     HookCallParams, ObserveAnswer, PostToolUseAnswer, PostTurnAnswer, PreToolUseAnswer, StopAnswer,
     ToolExecuteAnswer, UserPromptAnswer, WireToolResult,
 };
+pub use host_provider::{ProviderCallParams, ProviderEventParams};
 pub use info::{BACKENDS, CAPABILITIES, InfoLimits, InfoParams, PROTOCOL_VERSION, ServerInfo};
 pub use monitor::{EvalReport, EvalRunParams, ReportParams, RunReportResult};
 pub use open::{HostToolSpec, OpenParams};
@@ -129,6 +131,11 @@ pub mod method {
     pub const EXEC_READ: &str = "exec.read";
     /// Server request: kill such a command and answer once it is dead.
     pub const EXEC_KILL: &str = "exec.kill";
+    /// Server request: make a model call of a `host` provider in the client.
+    pub const PROVIDER_CALL: &str = "provider.call";
+    /// Notification from the client: the next events of such a call, before
+    /// its answer.
+    pub const PROVIDER_EVENT: &str = "provider.event";
     /// Notification from the server: it no longer waits for the answer to
     /// one of its requests.
     pub const CANCEL_REQUEST: &str = "$/cancelRequest";

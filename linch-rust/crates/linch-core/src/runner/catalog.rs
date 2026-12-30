@@ -101,8 +101,11 @@ impl Runner {
         if agent.provider.native_output_schema() {
             request.output_schema = (self.output.as_ref()).map(|output| output.schema().clone());
         }
-        // Last, so the cached prefix of tools before it keeps its bytes.
-        let made = self.final_tool.as_ref().and_then(|tool| tool.made.clone());
+        // Last, so the cached prefix of tools before it keeps its bytes. A
+        // run told to answer without tools answers in text.
+        let made = (self.final_tool.as_ref())
+            .filter(|_| !self.watch.forced())
+            .and_then(|tool| tool.made.clone());
         request.tools.extend(made);
         request.tool_choice = self.tool_choice(&request);
         request

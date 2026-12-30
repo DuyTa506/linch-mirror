@@ -269,6 +269,7 @@ fn is_true(value: &bool) -> bool {
 /// | `vllm` | `VLLM_API_KEY`, optional | none, `base_url` required |
 /// | `sglang` | `SGLANG_API_KEY`, optional | none, `base_url` required |
 /// | `llamacpp` | `LLAMA_API_KEY`, optional | none, `base_url` required |
+/// | `host` | none | none: the client makes the calls |
 /// | `scripted` | none | none: replays `turns` |
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "id", deny_unknown_fields)]
@@ -426,6 +427,19 @@ pub enum ProviderConfig {
         #[serde(default, skip_serializing_if = "ChatConfig::is_default")]
         chat: ChatConfig,
     },
+    /// The client that opens the agent makes the model calls itself: the
+    /// server asks it over the connection. For a model or a gateway no
+    /// adapter here speaks to, or an application that already has one.
+    #[serde(rename = "host")]
+    Host {
+        /// The context window of every model; absent: 128000.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context_window: Option<u64>,
+        /// Whether it takes an output schema natively; false makes a run
+        /// with a schema offer its final tool. True when absent.
+        #[serde(default = "native", skip_serializing_if = "is_native")]
+        native_output_schema: bool,
+    },
     /// Replays `turns` in call order, for tests and evals (see
     /// [`linch_core::ScriptedFixture`] for the turn shape).
     #[serde(rename = "scripted")]
@@ -536,6 +550,14 @@ impl fmt::Debug for ProviderConfig {
                 .field("request", request)
                 .field("chat", chat)
                 .finish(),
+            Self::Host {
+                context_window,
+                native_output_schema,
+            } => f
+                .debug_struct("Host")
+                .field("context_window", context_window)
+                .field("native_output_schema", native_output_schema)
+                .finish(),
             Self::Scripted {
                 turns,
                 context_window,
@@ -563,7 +585,7 @@ impl ProviderConfig {
             Self::OpenAiChat { .. } | Self::OpenAiResponses { .. } => &["/v1"],
             Self::Vllm { .. } | Self::SgLang { .. } | Self::LlamaCpp { .. } => &["/v1", ""],
             Self::DeepSeek { .. } | Self::Anthropic { .. } | Self::Gemini { .. } => &[""],
-            Self::Scripted { .. } => &[],
+            Self::Host { .. } | Self::Scripted { .. } => &[],
         }
     }
 
@@ -578,7 +600,7 @@ impl ProviderConfig {
             | Self::Vllm { request, .. }
             | Self::SgLang { request, .. }
             | Self::LlamaCpp { request, .. } => Some(request),
-            Self::Scripted { .. } => None,
+            Self::Host { .. } | Self::Scripted { .. } => None,
         }
     }
 
@@ -594,7 +616,7 @@ impl ProviderConfig {
             | Self::Vllm { request, .. }
             | Self::SgLang { request, .. }
             | Self::LlamaCpp { request, .. } => Some(request),
-            Self::Scripted { .. } => None,
+            Self::Host { .. } | Self::Scripted { .. } => None,
         }
     }
 
@@ -611,6 +633,7 @@ impl ProviderConfig {
             | Self::Anthropic { .. }
             | Self::Gemini { .. }
             | Self::LlamaCpp { .. }
+            | Self::Host { .. }
             | Self::Scripted { .. } => None,
         }
     }
@@ -627,6 +650,7 @@ impl ProviderConfig {
             Self::OpenAiResponses { .. }
             | Self::Anthropic { .. }
             | Self::Gemini { .. }
+            | Self::Host { .. }
             | Self::Scripted { .. } => None,
         }
     }

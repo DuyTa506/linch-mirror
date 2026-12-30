@@ -619,6 +619,7 @@ mod tests {
             json!({"max_identical_tool_calls": 0}),
             json!({"max_consecutive_failures": 5}),
             json!({"max_idle_turns": 10}),
+            json!({"force_final_answer": true}),
         ] {
             let read: AgentSpec =
                 serde_json::from_value(json!({"model": "m", "loop_guard": changed})).unwrap();
@@ -628,7 +629,7 @@ mod tests {
             let digest = contract_digest(&read, &[], hooks, &none).unwrap();
             assert_ne!(base, digest, "{changed}");
         }
-        for refused in [json!(null), json!({"force_final_answer": true})] {
+        for refused in [json!(null), json!({"stop_after": 3})] {
             let spec = json!({"model": "m", "loop_guard": refused});
             assert!(serde_json::from_value::<AgentSpec>(spec).is_err());
         }

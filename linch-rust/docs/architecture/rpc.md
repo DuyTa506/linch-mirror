@@ -103,7 +103,9 @@ the last message of a run. It also sends requests of its own: `tool.call`
 for a host tool (`crates/linch-rpc/src/protocol/call.rs:12`,
 `crates/linch-rpc/src/server/host.rs:70`) and `hook.call` for a callback
 (`crates/linch-rpc/src/protocol/hook.rs:46`,
-`crates/linch-rpc/src/server/callback.rs:128`). Their ids are `srv-<n>`, so
+`crates/linch-rpc/src/server/callback.rs:128`), and `provider.call` for a
+model call of the `host` provider (`server/host_provider.rs`), which the
+client streams with `provider.event` notifications before it answers. Their ids are `srv-<n>`, so
 they never equal a client's numeric ids; a call that stops waiting sends
 `$/cancelRequest` `{id}` and drops a late answer
 (`crates/linch-rpc/src/server/peer.rs:1-7`).
@@ -151,7 +153,7 @@ docs (`lib.rs:518-569`) and the codes in `crates/linch-rpc/src/error.rs:24-183`.
 | -32036 | `MODEL_NOT_FOUND` | `ModelNotFound` | `provider.model` named a model the list lacks; `data.model`, and `data.truncated` when the list was cut short |
 | -32037 | `PROVIDER_REQUEST_FAILED` | `ProviderRequestFailed` | The provider could not be asked, or answered with an error; `data: {kind, status?}`, `kind` one of `unreachable` (connect, reset and timeout alike), `status`, `invalid_request`, `other`. One fixed message per kind: never the key, the URL or the vendor's words |
 | -32038 | `INVALID_STEER` | `InvalidSteer` | `run.steer` with text that is blank or over 16 KiB, an unusable id, or a run that is idle (queued, or running with no server driving it: resume it first); `data.reason`. Nothing was written |
-| -32040 | `NOT_BACKGROUND` | `NotBackground` | `schedule.create` or `job.enqueue` for an agent that cannot run in the background; `data.reason` is `memory_store`, `host_tools`, `callbacks` or `remote_execution` |
+| -32040 | `NOT_BACKGROUND` | `NotBackground` | `schedule.create` or `job.enqueue` for an agent that cannot run in the background; `data.reason` is `memory_store`, `host_tools`, `callbacks`, `host_provider` or `remote_execution` |
 | -32041 | `SCHEDULE_NOT_FOUND` | `ScheduleNotFound` | The agent's namespace has no schedule with that id |
 | -32042 | `SCHEDULE_EXISTS` | `ScheduleExists` | The namespace already has a schedule with that id |
 | -32043 | `JOB_NOT_FOUND` | `JobNotFound` | The namespace has no job with that id, or its history was pruned |

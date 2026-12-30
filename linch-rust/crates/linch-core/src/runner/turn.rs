@@ -22,11 +22,11 @@ use crate::agent::{AgentInner, RunError};
 use crate::budget::{Meter, Refusal};
 use crate::catalog::Catalog;
 use crate::events::Event;
-use crate::events::kinds::{AssistantEvent, ResultSubtype};
+use crate::events::kinds::{AssistantEvent, LoopGuardAction, ResultSubtype};
 use crate::events::model_call::{CallDisposition, ModelCallReceiptEvent};
 use crate::gates::Gates;
 use crate::journal::{Journal, ToolRecovery};
-use crate::loop_guard::Watch;
+use crate::loop_guard::{FINAL_ANSWER, Watch};
 use crate::message::Message;
 use crate::provider::ToolChoice;
 use crate::provider::call::ModelCall;
@@ -307,8 +307,18 @@ impl Runner {
     }
 
     /// Take this turn's tools, and return its model, when a skill the
-    /// model just loaded sets them (see [`crate::skills`]).
-    fn narrow(&mut self) -> Option<String> {
+    /// model just loaded sets them (see [`crate::skills`]). A run the loop
+    /// guard told to answer has none.
+    pub(super) fn narrow(&mut self) -> Option<String> {
+        let model = self.overlaid();
+        if self.watch.forced() {
+            self.snapshot = Arc::new(self.snapshot.filtered(|_| false));
+            self.narrowed = true;
+        }
+        model
+    }
+
+    fn overlaid(&mut self) -> Option<String> {
         self.snapshot = self.agent.snapshot();
         self.narrowed = false;
         self.offered_only();
@@ -388,6 +398,11 @@ impl Runner {
                     // The batch's results are logged, so the session stays
                     // paired when the guard ends the run here.
                     match self.watch.tool_trip() {
+                        Some(trip) if trip.action == LoopGuardAction::ForceFinal => {
+                            self.stage_seen(Event::LoopGuard(trip));
+                            let reminder = skills::system_reminder(FINAL_ANSWER);
+                            Some(self.feedback(Message::user_text(reminder)).await?)
+                        }
                         Some(trip) => {
                             self.loop_guard(trip).await?;
                             None
@@ -810,7 +825,7 @@ impl Runner {
     /// recovery has an attempt left; `None` takes it as the answer.
     fn continuing(&self, stop_reason: StopReason, text: &str) -> Option<String> {
         let spec = self.agent.spec.truncation_recovery.as_ref()?;
-        let left = self.truncations < spec.max_attempts;
+        let left = self.truncations < spec.max_attempts && !self.watch.forced();
         (left && crate::truncation::cut(stop_reason, text)).then(|| spec.reminder())
     }
 }
